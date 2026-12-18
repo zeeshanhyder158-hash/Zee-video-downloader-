@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zee Video Downloader — Convert Videos in Your Browser</title>
+<meta name="description" content="Upload your own video or paste an authorized direct video link, convert to MP4 or WebM right in your browser, and download. Free, private, no account.">
+<meta name="theme-color" content="#6d28d9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="styles.css">
+<script>
+  // Apply saved theme before first paint to avoid a flash.
+  (function () {
+    var t = localStorage.getItem('zee-theme');
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="icons/icon-192.png" alt="" width="40" height="40">
+    <div>
+      <h1>Zee Video Downloader</h1>
+      <p>Convert MP4 ⇄ WebM, right in your browser</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="installBtn" class="btn btn-ghost" hidden>⬇ Install app</button>
+    <button id="themeBtn" class="btn btn-ghost" aria-label="Toggle dark mode">🌙</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button id="tabUpload" class="tab active" role="tab" aria-selected="true">📁 Upload video</button>
+      <button id="tabLink" class="tab" role="tab" aria-selected="false">🔗 Video link</button>
+    </div>
+
+    <!-- Upload pane -->
+    <div id="paneUpload">
+      <label id="dropZone" class="dropzone" for="fileInput">
+        <span class="dz-icon">🎬</span>
+        <span class="dz-title">Tap to choose your video</span>
+        <span class="dz-sub">or drag &amp; drop it here · MP4, WebM, MOV, MKV, AVI…</span>
+        <span class="dz-sub">Best under 100&nbsp;MB on phones. Your file never leaves this device.</span>
+      </label>
+      <input id="fileInput" type="file" accept="video/*,.mkv,.avi,.mov,.webm,.mp4,.m4v,.3gp" hidden>
+    </div>
+
+    <!-- Link pane -->
+    <div id="paneLink" hidden>
+      <label class="field-label" for="urlInput">Direct video file link (ends in .mp4, .webm, .mov…)</label>
+      <div class="url-row">
+        <input id="urlInput" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+               placeholder="https://example.com/my-video.mp4">
+        <button id="pasteBtn" class="btn btn-ghost" type="button">Paste</button>
+        <button id="clearUrlBtn" class="btn btn-ghost" type="button">Clear</button>
+      </div>
+      <button id="fetchBtn" class="btn btn-primary btn-block" type="button">Get video</button>
+      <p class="hint">Only links you own or have permission to download. YouTube, TikTok, Instagram
+        and Facebook watch pages are <strong>not</strong> supported — this app does not bypass
+        DRM, logins, paywalls or platform restrictions. Some websites also block other sites from
+        fetching their files (CORS); if that happens, download the file yourself and use Upload.</p>
+    </div>
+
+    <!-- Selected source info -->
+    <div id="sourceInfo" class="source-info" hidden>
+      <div class="source-head">
+        <span id="sourceName" class="source-name"></span>
+        <button id="removeSourceBtn" class="btn btn-ghost btn-small" type="button">✕ Remove</button>
+      </div>
+      <p id="sourceMeta" class="source-meta"></p>
+      <video id="preview" controls playsinline preload="metadata" hidden></video>
+    </div>
+
+    <!-- Options -->
+    <div id="options" hidden>
+      <fieldset>
+        <legend>Convert to</legend>
+        <div class="choice-row" id="formatRow">
+          <label class="choice"><input type="radio" name="format" value="mp4" checked><span>MP4</span></label>
+          <label class="choice"><input type="radio" name="format" value="webm"><span>WebM</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Quality <span class="legend-note">(only sizes your video actually has)</span></legend>
+        <div class="choice-row" id="qualityRow"></div>
+      </fieldset>
+      <label class="permission">
+        <input type="checkbox" id="permissionCheck">
+        <span>This is my own video, or I have permission to download and convert it.</span>
+      </label>
+      <button id="convertBtn" class="btn btn-primary btn-block btn-big" type="button">Convert video</button>
+    </div>
+
+    <!-- Progress / result -->
+    <div id="statusBox" hidden>
+      <p id="statusText" class="status-text"></p>
+      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+      <p id="progressPct" class="progress-pct"></p>
+      <p id="logLine" class="log-line"></p>
+      <a id="downloadBtn" class="btn btn-success btn-block btn-big" hidden download>⬇ Download converted video</a>
+      <p id="resultMeta" class="source-meta"></p>
+    </div>
+
+    <div id="errorBox" class="error-box" role="alert" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="history-head">
+      <h2>History</h2>
+      <button id="clearHistoryBtn" class="btn btn-ghost btn-small" type="button">Clear all</button>
+    </div>
+    <p class="hint">Saved only on this device (browser storage). Converted files themselves are not kept.</p>
+    <ul id="historyList" class="history-list"></ul>
+    <p id="historyEmpty" class="hint">No conversions yet.</p>
+  </section>
+
+  <section class="card help">
+    <h2>Help &amp; limits</h2>
+    <ul>
+      <li><strong>Private:</strong> conversion happens on your device with FFmpeg WebAssembly. Nothing is uploaded to a server.</li>
+      <li><strong>First use needs internet:</strong> the FFmpeg engine (~31&nbsp;MB) downloads once, then your browser caches it.</li>
+      <li><strong>File size:</strong> phones have limited memory. Under 100&nbsp;MB works best; very large files may be slow or fail. Hard limit here: 500&nbsp;MB.</li>
+      <li><strong>Quality:</strong> you can only keep or reduce quality — this app never upscales or invents resolutions.</li>
+      <li><strong>Links:</strong> only direct video-file links you are authorized to use. Watch-page links (YouTube/TikTok/Instagram/Facebook) are refused.</li>
+      <li><strong>Install:</strong> Android Chrome → ⋮ menu → <em>Install app</em> / <em>Add to Home screen</em>.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>Zee Video Downloader · Free &amp; open · Respect copyright — only convert content you own or may use.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/umd/index.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
